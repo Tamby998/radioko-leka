@@ -20,7 +20,7 @@ enum Refus: Int {
 }
 
 @MainActor
-final class Lecteur: NSObject, ObservableObject, WKScriptMessageHandler {
+final class Lecteur: NSObject, ObservableObject, WKScriptMessageHandler, MoteurDeLecture {
   @Published var pret = false
   @Published var enLecture = false
   @Published var positionMs = 0
@@ -92,7 +92,8 @@ final class Lecteur: NSObject, ObservableObject, WKScriptMessageHandler {
   /// Vitesse de lecture. Le lecteur n accepte que certains paliers et ignore
   /// le reste en silence — on ne lui propose donc que ceux-la.
   func vitesse(_ facteur: Double) { evaluer("vitesse(\(facteur))") }
-  func stopper() { evaluer("stopper()") }
+  /// Nommee comme cote audio. La fonction JS, elle, reste `stopper()`.
+  func arreter() { evaluer("stopper()") }
 
   private func interrogerPosition() {
     vue.evaluateJavaScript("position()") { [weak self] resultat, _ in

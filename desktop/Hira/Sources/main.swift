@@ -81,21 +81,19 @@ final class Coordination {
     }
     journaliser("serveur local : http://127.0.0.1:\(port) (boucle locale seulement)")
     lecteur = Lecteur(port: port, journal: journaliser)
-    // Un titre qui va au bout enchaine. C est l interet d une file.
-    lecteur.surFin = { [weak self] in self?.surFinDeTitre() }
-    audio.surFin = { [weak self] in self?.surFinDeTitre() }
-    // Le lecteur officiel oublie volume et vitesse a chaque chargement.
-    lecteur.surLectureSysteme = { [weak self] in
-      self?.appliquerSon()
-      self?.publierLecture()
-      // Preuve que la lecture marche : les refus en attente deviennent
-      // definitifs, et le compteur de panne repart de zero.
-      self?.memoire.succes()
-    }
-    audio.surLectureSysteme = { [weak self] in
-      self?.appliquerSon()
-      self?.publierLecture()
-      self?.memoire.succes()
+    // Les deux moteurs recoivent le meme branchement, mot pour mot. Ce qui
+    // differe entre eux, c est la facon de jouer, pas ce que l app attend.
+    for moteur in [lecteur as any MoteurDeLecture, audio] {
+      // Un titre qui va au bout enchaine. C est l interet d une file.
+      moteur.surFin = { [weak self] in self?.surFinDeTitre() }
+      // Le lecteur officiel oublie volume et vitesse a chaque chargement.
+      moteur.surLectureSysteme = { [weak self] in
+        self?.appliquerSon()
+        self?.publierLecture()
+        // Preuve que la lecture marche : les refus en attente deviennent
+        // definitifs, et le compteur de panne repart de zero.
+        self?.memoire.succes()
+      }
     }
     // Un flux illisible se comporte comme un clip refuse : on le retient et on
     // enchaine, plutot que de laisser la lecture mourir dessus.
@@ -109,12 +107,12 @@ final class Coordination {
 
   /// Publie ce qui joue vers le Centre de controle et les touches media.
   func publierLecture() {
-    let joue = etat.courant.map { _ in enVideo ? lecteur.enLecture : audio.enLecture } ?? false
+    let joue = etat.courant.map { _ in moteur.enLecture } ?? false
     centreDeLecture.publier(etat.courant, positionMs: positionActuelle(),
                             enLecture: joue, vitesse: prefs.valeurs.vitesse)
   }
 
-  func positionActuelle() -> Int { enVideo ? lecteur.positionMs : audio.positionMs }
+  func positionActuelle() -> Int { moteur.positionMs }
 
   /// Branche les touches media et la veille. Appele une fois au demarrage.
   func brancherSysteme() {
@@ -169,14 +167,12 @@ final class Coordination {
 
   func reprendre() {
     guard let courant = etat.courant else { return }
-    let joue = enVideo ? lecteur.enLecture : audio.enLecture
-    if !joue { basculer() }
+    if !moteur.enLecture { basculer() }
     _ = courant
   }
 
   func mettreEnPause() {
-    let joue = enVideo ? lecteur.enLecture : audio.enLecture
-    if joue { basculer() }
+    if moteur.enLecture { basculer() }
   }
 
   func precedent() {
@@ -457,14 +453,14 @@ final class Coordination {
         etat.message = "YouTube refuse la lecture anonyme depuis ce reseau"
           + " — souvent un VPN. Clique un titre pour reessayer."
         journaliser("repos : enchainement suspendu (\(titre.title))")
-        lecteur.stopper()
+        lecteur.arreter()
         audio.arreter()
         return
       }
       audio.arreter()
       lecteur.jouer(video)
     } else if let flux = titre.streamUrl, let url = URL(string: flux) {
-      lecteur.stopper()
+      lecteur.arreter()
       audio.jouer(url)
     } else {
       journaliser("ni video ni flux, on saute : \(titre.title)")
@@ -475,7 +471,7 @@ final class Coordination {
 
     // `--masquer` verifie le point qui compte : le son continue-t-il quand la
     // video sort de l ecran ? On releve la position deux fois.
-    if verifierMasquage, !masquageFait, enVideo {
+    if verifierMasquage, !masquageFait, etat.enVideo {
       masquageFait = true
       let crochet: () -> Void = { [weak self] in
         guard let self else { return }
@@ -541,7 +537,7 @@ final class Coordination {
         self.aller(cible)
       }
       // Le crochet se pose sur le moteur qui va jouer, pas sur un seul des deux.
-      if enVideo { lecteur.surLecture = sauter } else { audio.surLecture = sauter }
+      moteur.surLecture = sauter
     }
 
     // Pas de paroles pour un direct : on ne sait meme pas ce qui passe.
@@ -602,23 +598,25 @@ final class Coordination {
   func appliquerSon() {
     let v = prefs.valeurs.volume
     let r = prefs.valeurs.vitesse
+    // Retenu a part : un `AVPlayer` neuf part a plein volume, donc le flux
+    // suivant doit retrouver ce niveau sans attendre un nouveau reglage.
     audio.niveauVolume = v
-    audio.volume(v)
-    audio.vitesse(r)
-    lecteur.volume(v)
-    lecteur.vitesse(r)
+    // Les deux, pas seulement celui qui joue : l autre doit etre pret.
+    for moteur in [lecteur as any MoteurDeLecture, audio] {
+      moteur.volume(v)
+      moteur.vitesse(r)
+    }
   }
 
   /// Le moteur en service pour le titre courant.
-  private var enVideo: Bool { etat.courant?.videoObligatoire ?? true }
+  ///
+  /// Le choix lui-meme vit sur `Etat`, ou la vue le lit aussi : deux copies
+  /// de la meme expression pouvaient diverger, une seule ne peut pas.
+  private var moteur: any MoteurDeLecture { etat.enVideo ? lecteur : audio }
 
-  func basculer() {
-    if enVideo { lecteur.basculer() } else { audio.basculer() }
-  }
+  func basculer() { moteur.basculer() }
 
-  func aller(_ ms: Int) {
-    if enVideo { lecteur.aller(ms) } else { audio.aller(ms) }
-  }
+  func aller(_ ms: Int) { moteur.aller(ms) }
 
   /// Choisir un titre dans « À suivre » saute directement a lui.
   ///
@@ -699,7 +697,7 @@ final class Coordination {
           + " (erreur \(refus.rawValue)) — souvent un VPN."
         journaliser("reseau refuse par YouTube : enchainement arrete,"
                     + " un clic reessaie")
-        lecteur.stopper()
+        lecteur.arreter()
         return
       }
 

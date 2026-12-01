@@ -12,7 +12,7 @@ import Combine
 import Foundation
 
 @MainActor
-final class LecteurAudio: NSObject, ObservableObject {
+final class LecteurAudio: NSObject, ObservableObject, MoteurDeLecture {
   @Published var enLecture = false
   @Published var positionMs = 0
 
@@ -93,18 +93,18 @@ final class LecteurAudio: NSObject, ObservableObject {
     joueur.play()
   }
 
-  /// Rend l etat obtenu : vrai si on vient de relancer.
-  @discardableResult
-  func basculer() -> Bool {
-    guard let joueur else { return false }
+  /// Ne rend rien : l etat obtenu se lit sur `enLecture`, publie juste apres,
+  /// comme cote video — ou il ne peut pas etre rendu, la WebView repondant par
+  /// rappel. Le `Bool` d avant n etait lu par personne.
+  func basculer() {
+    guard let joueur else { return }
     if joueur.timeControlStatus == .playing {
       joueur.pause()
       enLecture = false
-      return false
+      return
     }
     joueur.play()
     enLecture = true
-    return true
   }
 
   /// Volume de 0 a 1, comme le reste de l app.

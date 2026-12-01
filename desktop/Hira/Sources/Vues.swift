@@ -169,7 +169,13 @@ final class Etat: ObservableObject {
   @Published var parolesVisibles = true
   @Published var tailleVideo: TailleVideo = .grande
 
-
+  /// Le moteur que le titre courant exige.
+  ///
+  /// Une seule definition : la vue et la coordination portaient chacune la
+  /// sienne, mot pour mot, et rien ne garantissait qu elles restent d accord.
+  /// Pas de `@Published` : `courant` l est, donc la vue se redessine quand ce
+  /// choix change.
+  var enVideo: Bool { courant?.videoObligatoire ?? true }
 
   /// Index de la ligne atteinte. Recherche binaire, comme cote web : une liste
   /// de paroles peut faire cent lignes et on la parcourt cinq fois par seconde.
@@ -216,9 +222,10 @@ struct Fenetre: View {
 
   /// Le moteur en service pour le titre courant. La vue ne decide de rien :
   /// elle lit celui qui joue, et delegue les gestes a la coordination.
-  private var enVideo: Bool { etat.courant?.videoObligatoire ?? true }
-  private var enLecture: Bool { enVideo ? lecteur.enLecture : audio.enLecture }
-  private var positionMs: Int { enVideo ? lecteur.positionMs : audio.positionMs }
+  private var enVideo: Bool { etat.enVideo }
+  private var moteur: any MoteurDeLecture { enVideo ? lecteur : audio }
+  private var enLecture: Bool { moteur.enLecture }
+  private var positionMs: Int { moteur.positionMs }
 
   @State private var nommerUneListe = false
   @State private var nomEnCours = ""
