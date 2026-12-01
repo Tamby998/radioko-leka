@@ -42,3 +42,7 @@ web/outils/candidats.json
 
 # Fichier de travail laisse par un editeur, vide.
 *.tmp
+
+# Graphe de connaissances genere par graphify : se reconstruit a la demande,
+# n'a pas a etre suivi.
+graphify-out/
