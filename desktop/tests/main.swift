@@ -214,6 +214,51 @@ MainActor.assumeIsolated {
   egal("tout oublier vide la memoire", remise.uris.count, 0)
 }
 
+// --- Barre de menus -----------------------------------------------------
+//
+// Poser une icone dans la barre du systeme demande une session graphique, que
+// ces tests n ont pas. Ce qui se teste, c est le calcul : quel symbole, quelle
+// ligne, quelles entrees actives. `BarreDeMenus` ne fait que l appliquer.
+
+print("\nBarre de menus")
+
+func unTitre(_ nom: String, artiste: String, uri: String = "youtube:x") -> Titre {
+  Titre(uri: uri, title: nom, artists: [Artiste(name: artiste, id: "ch")],
+        durationMs: 200_000, artworkUrl: nil, capabilities: ["stream"],
+        requiresVisiblePlayer: true, streamUrl: nil)
+}
+
+let vide = EtatBarre(titre: nil, enLecture: false)
+egal("sans titre, la barre le dit", vide.ligneTitre, "Rien ne joue")
+verifier("et n offre rien a actionner", !vide.actionsActives)
+egal("l action proposee reste Lecture", vide.actionLecture, "Lecture")
+
+let joue = EtatBarre(titre: unTitre("Vazo", artiste: "Rossy"), enLecture: true)
+egal("un titre qui joue s annonce avec son artiste", joue.ligneTitre, "Vazo — Rossy")
+egal("l action nomme ce qui va arriver, pas l etat present", joue.actionLecture, "Pause")
+verifier("et les entrees s activent", joue.actionsActives)
+
+let enPause = EtatBarre(titre: unTitre("Vazo", artiste: "Rossy"), enLecture: false)
+egal("en pause, l action redevient Lecture", enPause.actionLecture, "Lecture")
+verifier("le symbole distingue les deux etats", joue.symbole != enPause.symbole)
+
+// Une radio n a pas d artiste. Sans ce cas, la ligne se terminait par un tiret
+// suivi de rien.
+let radio = EtatBarre(titre: unTitre("RDJ", artiste: "", uri: "radio:rdj"),
+                      enLecture: true)
+egal("une radio s annonce en direct", radio.ligneTitre, "RDJ — En direct")
+
+let sansArtiste = EtatBarre(titre: unTitre("Inconnu", artiste: ""), enLecture: true)
+egal("un titre sans artiste n a pas de tiret orphelin",
+     sansArtiste.ligneTitre, "Inconnu")
+
+egal("l infobulle dit la meme chose que la ligne", joue.infobulle, joue.ligneTitre)
+
+// Rafraichir est appele cinq fois par seconde : deux etats identiques doivent
+// se reconnaitre, sinon on reecrit les memes chaines tout du long.
+verifier("deux etats identiques sont egaux",
+         EtatBarre(titre: unTitre("Vazo", artiste: "Rossy"), enLecture: true) == joue)
+
 // --- Bilan --------------------------------------------------------------
 
 print("\n\(passes) verifications passent, \(echecs) echouent\n")

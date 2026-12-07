@@ -669,7 +669,7 @@ l aveugle depuis une machine Intel, seul un Mac a puce Apple le dira.
 
 | | |
 |---|---|
-| macOS 14 minimum | `LSMinimumSystemVersion` dans l Info.plist |
+| macOS 13 minimum | `LSMinimumSystemVersion` dans l Info.plist |
 | Signature ad-hoc | Gatekeeper bloque au premier lancement |
 | Quota partage | la cle YouTube du Worker sert tout le monde |
 

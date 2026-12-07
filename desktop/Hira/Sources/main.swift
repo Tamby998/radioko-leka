@@ -40,6 +40,9 @@ final class Coordination {
   let prefs = Preferences(journal: journaliser)
   let veille = Veille(journal: journaliser)
   let centreDeLecture = CentreDeLecture(journal: journaliser)
+  /// Posee par `lancerApplication`. Absente en verification et dans les tests,
+  /// qui n ont pas de session graphique : tout fonctionne alors sans elle.
+  var barreDeMenus: BarreDeMenus?
   /// Ce qui jouait quand la machine s est endormie.
   private var avantSommeil: (titre: Titre, ms: Int)?
   let lecteur: Lecteur
@@ -110,6 +113,10 @@ final class Coordination {
     let joue = etat.courant.map { _ in moteur.enLecture } ?? false
     centreDeLecture.publier(etat.courant, positionMs: positionActuelle(),
                             enLecture: joue, vitesse: prefs.valeurs.vitesse)
+    // Le meme point sert les deux : ce qui est vrai pour le Centre de controle
+    // l est pour la barre de menus, et deux sources d une seule verite
+    // finiraient par diverger.
+    barreDeMenus?.rafraichir(titre: etat.courant, enLecture: joue)
   }
 
   func positionActuelle() -> Int { moteur.positionMs }
@@ -773,6 +780,20 @@ func lancerApplication() -> Never {
       journaliser("volume : \(Int(nouveau * 100)) %")
     })
   menus.poser(nom: "RadiokoLeka")
+
+  // L icone de la barre du systeme. Elle reste quand l app passe derriere, la
+  // ou la barre ci-dessus disparait avec le premier plan.
+  let barre = BarreDeMenus(
+    basculerLecture: { coordination.basculer() },
+    titreSuivant: { coordination.suivant() },
+    titrePrecedent: { coordination.precedent() },
+    afficherFenetre: {
+      NSApplication.shared.activate(ignoringOtherApps: true)
+      NSApplication.shared.windows.first?.makeKeyAndOrderFront(nil)
+    })
+  barre.poser()
+  coordination.barreDeMenus = barre
+  journaliser("barre de menus : icone \(barre.posee ? "posee" : "refusee par le systeme")")
 
   let fenetre = NSWindow(
     contentRect: .init(x: 0, y: 0, width: 1040, height: 680),
