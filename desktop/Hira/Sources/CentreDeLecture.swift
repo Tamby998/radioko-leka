@@ -23,6 +23,13 @@ final class CentreDeLecture {
   private let journal: (String) -> Void
   private var pochetteEnCache: (uri: String, image: NSImage)?
 
+  /// La pochette deja chargee pour ce titre, s il y en a une. L ile la reprend
+  /// plutot que de la retelecharger : c est la meme image, au meme moment.
+  func pochette(de titre: Titre?) -> NSImage? {
+    guard let titre, pochetteEnCache?.uri == titre.uri else { return nil }
+    return pochetteEnCache?.image
+  }
+
   init(journal: @escaping (String) -> Void = { _ in }) {
     self.journal = journal
   }

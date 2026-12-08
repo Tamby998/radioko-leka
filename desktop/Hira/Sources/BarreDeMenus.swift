@@ -73,6 +73,25 @@ final class BarreDeMenus: NSObject {
   private let titrePrecedent: () -> Void
   private let afficherFenetre: () -> Void
 
+  /// La souris entre sur l icone, ou en sort. L ile s en sert pour s ouvrir.
+  var surSurvol: (Bool) -> Void = { _ in }
+  /// Un clic gauche sur l icone. Le menu, lui, repond au clic droit.
+  var surClic: () -> Void = {}
+
+  /// Le menu, garde de cote : il n est plus attache en permanence a l element,
+  /// sinon le clic gauche l ouvrirait et n arriverait jamais jusqu a nous.
+  private var menuDeLIcone: NSMenu?
+  private var survol: Survol?
+
+  /// Le proprietaire d une zone de suivi doit etre un `NSResponder` :
+  /// `BarreDeMenus` est un `NSObject`, d ou cette petite classe a part.
+  @MainActor
+  private final class Survol: NSResponder {
+    var entre: (Bool) -> Void = { _ in }
+    override func mouseEntered(with event: NSEvent) { entre(true) }
+    override func mouseExited(with event: NSEvent) { entre(false) }
+  }
+
   /// Reference forte obligatoire : relache, l element disparait de la barre.
   private var element: NSStatusItem?
   private var itemTitre: NSMenuItem?
@@ -148,14 +167,47 @@ final class BarreDeMenus: NSObject {
     // champ de saisie a le focus : le menu de la barre repond toujours.
     menu.autoenablesItems = false
 
-    element.menu = menu
+    // Le menu n est pas attache a l element : un menu attache avale le clic
+    // gauche, et l icone ne pourrait plus rien faire d autre que l ouvrir. On
+    // le garde, et on le fait surgir nous-memes au clic droit.
+    menuDeLIcone = menu
     self.element = element
     itemTitre = titre
     itemLecture = lecture
     itemPrecedent = precedent
     itemSuivant = suivant
 
+    if let bouton = element.button {
+      bouton.target = self
+      bouton.action = #selector(surClicDuBouton)
+      bouton.sendAction(on: [.leftMouseUp, .rightMouseUp])
+
+      // `inVisibleRect` plutot qu un rectangle fige : la largeur du bouton
+      // change avec l icone, et une zone figee resterait a l ancienne taille.
+      let suivi = Survol()
+      suivi.entre = { [weak self] dedans in self?.surSurvol(dedans) }
+      bouton.addTrackingArea(NSTrackingArea(
+        rect: bouton.bounds,
+        options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+        owner: suivi, userInfo: nil))
+      survol = suivi
+    }
+
     appliquer(EtatBarre(titre: nil, enLecture: false))
+  }
+
+  @objc private func surClicDuBouton() {
+    // Clic droit : le menu. Clic gauche : l ile. La convention des apps de
+    // barre de menus, et le seul moyen de garder les deux.
+    if NSApp.currentEvent?.type == .rightMouseUp, let menu = menuDeLIcone,
+       let element {
+      element.menu = menu
+      element.button?.performClick(nil)
+      // Detache aussitot, sinon le clic gauche suivant ouvrirait le menu.
+      element.menu = nil
+      return
+    }
+    surClic()
   }
 
   /// Met l icone et le menu d accord avec ce qui joue.

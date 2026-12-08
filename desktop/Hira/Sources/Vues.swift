@@ -674,6 +674,32 @@ struct Fenetre: View {
         .frame(width: 260)
       }
 
+      ligne("Ile de l encoche") {
+        Picker("", selection: Binding(
+          get: { prefs.valeurs.ileAffichee },
+          set: { prefs.valeurs.ileVisible = $0 }
+        )) {
+          Text("Afficher").tag(true)
+          Text("Masquer").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 260)
+      }
+
+      ligne("Matiere de l ile") {
+        Picker("", selection: Binding(
+          get: { prefs.valeurs.ile },
+          set: { prefs.valeurs.apparenceIle = $0.rawValue }
+        )) {
+          ForEach(ApparenceIle.allCases, id: \.self) { Text($0.mot).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .frame(width: 260)
+        .disabled(!prefs.valeurs.ileAffichee)
+      }
+
       ligne("Couleur principale") {
         nuancier(choisie: prefs.valeurs.accent) { prefs.valeurs.accent = $0 }
       }

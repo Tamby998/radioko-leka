@@ -38,6 +38,23 @@ enum Theme: String, CaseIterable, Codable {
   }
 }
 
+/// De quoi l ile autour de l encoche est faite.
+///
+/// Le verre par defaut, parce que c est la matiere du systeme depuis macOS 26
+/// et que l ile doit avoir l air d en faire partie. L opaque reste la pour
+/// deux cas reels : un fond charge derriere, ou la transparence reduite dans
+/// les reglages d accessibilite, qui rend le verre a peu pres illisible.
+enum ApparenceIle: String, CaseIterable, Codable {
+  case verre, opaque
+
+  var mot: String {
+    switch self {
+    case .verre: return "Verre"
+    case .opaque: return "Opaque"
+    }
+  }
+}
+
 /// Les couleurs sont gardees en hexadecimal : un `Color` ne se serialise pas,
 /// et six caracteres se relisent a l oeil dans le fichier.
 struct Reglages: Codable, Equatable {
@@ -58,6 +75,18 @@ struct Reglages: Codable, Equatable {
   var demarrerEnLecture: Bool = true
   /// `grande`, `reduite` ou `masquee`.
   var tailleVideo: String = TailleVideo.grande.rawValue
+
+  /// L ile autour de l encoche : la montrer, et de quoi la faire.
+  ///
+  /// Les deux champs sont optionnels pour que les reglages deja ecrits sur
+  /// la machine se relisent : un `Codable` bute sur une cle absente, et sans
+  /// cela la premiere ouverture apres mise a jour repartirait des defauts,
+  /// couleurs et listes comprises.
+  var ileVisible: Bool? = true
+  var apparenceIle: String? = ApparenceIle.verre.rawValue
+
+  var ile: ApparenceIle { ApparenceIle(rawValue: apparenceIle ?? "") ?? .verre }
+  var ileAffichee: Bool { ileVisible ?? true }
 }
 
 /// Le dossier ou vivent listes, refus et reglages.

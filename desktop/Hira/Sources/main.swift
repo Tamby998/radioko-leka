@@ -43,6 +43,8 @@ final class Coordination {
   /// Posee par `lancerApplication`. Absente en verification et dans les tests,
   /// qui n ont pas de session graphique : tout fonctionne alors sans elle.
   var barreDeMenus: BarreDeMenus?
+  /// Posee par `lancerApplication`, comme la barre : absente sans ecran.
+  var ile: IleDynamique?
   /// Ce qui jouait quand la machine s est endormie.
   private var avantSommeil: (titre: Titre, ms: Int)?
   let lecteur: Lecteur
@@ -117,6 +119,8 @@ final class Coordination {
     // l est pour la barre de menus, et deux sources d une seule verite
     // finiraient par diverger.
     barreDeMenus?.rafraichir(titre: etat.courant, enLecture: joue)
+    ile?.rafraichir(titre: etat.courant, enLecture: joue,
+                    pochette: centreDeLecture.pochette(de: etat.courant))
   }
 
   func positionActuelle() -> Int { moteur.positionMs }
@@ -769,17 +773,52 @@ func lancerApplication() -> Never {
   )
 
   // La barre de menus. Les reglages y vivent, avec Commande-virgule.
-  let menus = Menus(
-    ouvrirReglages: { coordination.etat.reglagesOuverts = true },
+  let volumeDe: (Double) -> Void = { pas in
+    let nouveau = min(1, max(0, coordination.prefs.valeurs.volume + pas))
+    coordination.prefs.valeurs.volume = nouveau
+    coordination.appliquerSon()
+    journaliser("volume : \(Int(nouveau * 100)) %")
+  }
+  // De 0,5 a 2, les bornes que les deux moteurs acceptent.
+  let vitesseA: (Double) -> Void = { facteur in
+    let nouveau = min(2, max(0.5, facteur))
+    coordination.prefs.valeurs.vitesse = nouveau
+    coordination.appliquerSon()
+    journaliser("vitesse : \(nouveau)x")
+  }
+  let deplacerDe: (Int) -> Void = { ms in
+    coordination.aller(max(0, coordination.positionActuelle() + ms))
+  }
+
+  let menus = Menus()
+  menus.poser(nom: "RadiokoLeka", menus: menusDeLApp(CommandesDeMenu(
+    reglages: { coordination.etat.reglagesOuverts = true },
     basculerLecture: { coordination.basculer() },
-    titreSuivant: { coordination.suivant() },
-    reglerVolume: { pas in
-      let nouveau = min(1, max(0, coordination.prefs.valeurs.volume + pas))
-      coordination.prefs.valeurs.volume = nouveau
-      coordination.appliquerSon()
-      journaliser("volume : \(Int(nouveau * 100)) %")
-    })
-  menus.poser(nom: "RadiokoLeka")
+    precedent: { coordination.precedent() },
+    suivant: { coordination.suivant() },
+    deplacerDe: deplacerDe,
+    basculerAleatoire: {
+      coordination.etat.aleatoire.toggle()
+      // Comme le bouton de la fenetre : activer l aleatoire rebat la file,
+      // sinon le reglage ne changerait rien avant le titre d apres.
+      if coordination.etat.aleatoire { coordination.battreLaFile() }
+      journaliser("aleatoire : \(coordination.etat.aleatoire)")
+    },
+    cyclerRepetition: {
+      coordination.etat.repetition = coordination.etat.repetition.suivante
+      journaliser("repetition : \(coordination.etat.repetition.rawValue)")
+    },
+    volumeDe: volumeDe,
+    vitesseA: vitesseA,
+    vitesseDe: { pas in vitesseA(coordination.prefs.valeurs.vitesse + pas) },
+    basculerParoles: {
+      coordination.etat.parolesVisibles.toggle()
+      journaliser("paroles : \(coordination.etat.parolesVisibles)")
+    },
+    cyclerVideo: {
+      coordination.etat.tailleVideo = coordination.etat.tailleVideo.suivante
+      journaliser("video : \(coordination.etat.tailleVideo.rawValue)")
+    })))
 
   // L icone de la barre du systeme. Elle reste quand l app passe derriere, la
   // ou la barre ci-dessus disparait avec le premier plan.
@@ -794,6 +833,25 @@ func lancerApplication() -> Never {
   barre.poser()
   coordination.barreDeMenus = barre
   journaliser("barre de menus : icone \(barre.posee ? "posee" : "refusee par le systeme")")
+
+  // Le bandeau autour de l encoche. Sans encoche il pend du haut de l ecran ;
+  // sans ecran du tout, il ne se pose pas.
+  let ile = IleDynamique(
+    basculerLecture: { coordination.basculer() },
+    suivant: { coordination.suivant() },
+    precedent: { coordination.precedent() })
+  ile.poser()
+  coordination.ile = ile
+
+  // L icone de la barre commande l ile : on la survole, l ile s ouvre ; on la
+  // quitte, elle se referme ; on clique, elle reste.
+  barre.surSurvol = { dedans in ile.survolDeLIcone(dedans) }
+  barre.surClic = { ile.basculerEpinglage() }
+  if let ecran = NSScreen.main {
+    let m = MesuresEcran(ecran)
+    journaliser("ile : \(ile.posee ? "posee" : "sans ecran")"
+                + ", encoche \(m.encoche.map { "\(Int($0.width))x\(Int($0.height)) pt" } ?? "absente")")
+  }
 
   let fenetre = NSWindow(
     contentRect: .init(x: 0, y: 0, width: 1040, height: 680),
@@ -852,6 +910,17 @@ func lancerApplication() -> Never {
     .removeDuplicates()
     .sink { appliquerTheme($0) }
   defer { suiviTheme.cancel() }
+
+  // L ile suit ses deux reglages. Meme forme que le theme : on ne redessine
+  // que lorsque l un des deux change vraiment.
+  let suiviIle = coordination.prefs.$valeurs
+    .map { ($0.ile, $0.ileAffichee) }
+    .removeDuplicates { $0 == $1 }
+    .sink { apparence, visible in
+      ile.reglerApparence(apparence, visible: visible)
+      journaliser("ile : \(visible ? apparence.mot.lowercased() : "masquee")")
+    }
+  defer { suiviIle.cancel() }
 
   coordination.brancherSysteme()
   coordination.demarrer()

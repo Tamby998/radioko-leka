@@ -259,6 +259,200 @@ egal("l infobulle dit la meme chose que la ligne", joue.infobulle, joue.ligneTit
 verifier("deux etats identiques sont egaux",
          EtatBarre(titre: unTitre("Vazo", artiste: "Rossy"), enLecture: true) == joue)
 
+// --- Menus et raccourcis ------------------------------------------------
+//
+// C est la vraie table de l app qui est examinee, pas une table de
+// demonstration : `CommandesDeMenu()` fournit des fermetures qui ne font rien,
+// et `menusDeLApp` rend exactement ce que `lancerApplication` posera.
+
+print("\nMenus et raccourcis")
+
+// La table est isolee au fil principal, comme tout ce qui touche AppKit. Ces
+// tests y sont deja — un binaire de test n a qu un fil — mais le compilateur
+// ne le sait pas du code de premier niveau. `assumeIsolated` le lui dit, et
+// c est exact ici.
+MainActor.assumeIsolated {
+let table = menusDeLApp(CommandesDeMenu())
+
+// Le defaut que cette table existe pour empecher. Deux entrees sur la meme
+// combinaison : une seule repond, et on ne l apprend qu en appuyant dessus.
+egal("aucun raccourci n est reclame deux fois", doublonsDeRaccourcis(table), [])
+
+let noms = table.map(\.titre)
+egal("le menu de l app vient en premier, comme macOS l attend", noms.first, "RadiokoLeka")
+verifier("le menu Fenetre existe, pour Reduire et Zoom", noms.contains("Fenetre"))
+
+let entrees = table.flatMap { $0.entrees.compactMap { $0 } }
+let titres = entrees.map(\.titre)
+
+// Suivant existait sans Precedent : on pouvait avancer dans la file au clavier,
+// jamais reculer.
+verifier("titre precedent a son entree", titres.contains("Titre precedent"))
+verifier("titre suivant aussi", titres.contains("Titre suivant"))
+
+verifier("tout ce qui a un titre a une action a declencher",
+         entrees.allSatisfy { !$0.titre.isEmpty })
+
+// L espace seul, sans Commande : la convention des lecteurs. Un ⌘-espace
+// serait pris par Spotlight.
+let lecture = entrees.first { $0.titre == "Lecture / Pause" }
+egal("lecture et pause tiennent sur l espace", lecture?.touche, " ")
+verifier("sans aucun modificateur", lecture?.modificateurs == [])
+
+// Les fleches servent deux fois : seules pour le titre, avec Majuscule pour
+// se deplacer dedans. C est la distinction qui evite le doublon ci-dessus.
+let reculer = entrees.first { $0.titre == "Reculer de 10 s" }
+egal("reculer se distingue par Majuscule", reculer?.raccourci, "maj-cmd-\u{2190}")
+let precedent = entrees.first { $0.titre == "Titre precedent" }
+egal("la fleche seule change de titre", precedent?.raccourci, "cmd-\u{2190}")
+
+// Une entree sans touche n a pas de raccourci a disputer a personne.
+egal("sans touche, pas de raccourci",
+     ActionMenu("Rien", faire: {}).raccourci, String?.none)
+}
+
+// --- Ile dynamique ------------------------------------------------------
+//
+// Les mesures sont celles relevees le 8 decembre 2026 sur la machine : un
+// portable a encoche et un moniteur sans. `geometrieIle` ne touche ni AppKit
+// ni l ecran, donc on peut les rejouer telles quelles.
+
+print("\nIle dynamique")
+
+// Built-in Retina Display : 1710 x 1112, encoche de x=751 a x=959.
+let portable = MesuresEcran(
+  cadre: CGRect(x: 0, y: 0, width: 1710, height: 1112),
+  auxGauche: CGRect(x: 0, y: 1074.5, width: 751, height: 37.5),
+  auxDroite: CGRect(x: 959, y: 1074.5, width: 751, height: 37.5))
+
+// PRO2217WE-D : 1920 x 1080, pose a droite du portable, sans encoche.
+let moniteur = MesuresEcran(cadre: CGRect(x: 1710, y: 69, width: 1920, height: 1080))
+
+egal("l encoche du portable est reconnue", portable.encoche?.width, 208)
+egal("et sa hauteur relevee", portable.encoche?.height, 37.5)
+verifier("le moniteur n en a pas", moniteur.encoche == nil)
+
+// Deux zones qui se touchent ne laissent aucun creux. macOS les publie quand
+// meme sur certains ecrans : les prendre pour une encoche poserait une barre
+// de largeur nulle.
+let colle = MesuresEcran(
+  cadre: CGRect(x: 0, y: 0, width: 1000, height: 1000),
+  auxGauche: CGRect(x: 0, y: 960, width: 500, height: 40),
+  auxDroite: CGRect(x: 500, y: 960, width: 500, height: 40))
+verifier("deux zones qui se touchent ne font pas une encoche", colle.encoche == nil)
+
+let repliee = geometrieIle(portable, ouverte: false)
+verifier("repliee, l ile se range autour de l encoche", repliee.autourDeLEncoche)
+egal("elle deborde de dix points de chaque cote", repliee.cadre.width, 208 + 20)
+egal("elle epouse la hauteur de l encoche", repliee.cadre.height, 37.5)
+egal("son haut touche le haut de l ecran", repliee.cadre.maxY, 1112)
+
+// Centree sur l encoche, et non sur l ecran. Sur cette machine les deux
+// coincident — l encoche y est pile au milieu, 855 de part et d autre — donc
+// la mesure du portable ne peut rien prouver ici. Il faut une encoche
+// decentree pour que la distinction se voie, et rien ne garantit qu un Mac
+// n en ait pas une.
+egal("elle est centree sur l encoche", repliee.cadre.midX, 855)
+
+let decentre = MesuresEcran(
+  cadre: CGRect(x: 0, y: 0, width: 1000, height: 800),
+  auxGauche: CGRect(x: 0, y: 760, width: 300, height: 40),
+  auxDroite: CGRect(x: 400, y: 760, width: 600, height: 40))
+let dessus = geometrieIle(decentre, ouverte: false)
+egal("une encoche decentree emmene l ile avec elle", dessus.cadre.midX, 350)
+verifier("et non au centre de l ecran", dessus.cadre.midX != decentre.cadre.midX)
+
+let ouverte = geometrieIle(portable, ouverte: true)
+egal("ouverte, elle prend sa hauteur", ouverte.cadre.height, HAUTEUR_ILE)
+egal("et sa largeur", ouverte.cadre.width, LARGEUR_ILE)
+egal("toujours accrochee en haut", ouverte.cadre.maxY, 1112)
+egal("et toujours centree sur l encoche", ouverte.cadre.midX, 855)
+verifier("elle pend sous la barre de menus", ouverte.cadre.minY < 1074.5)
+
+let surMoniteur = geometrieIle(moniteur, ouverte: true)
+verifier("sur un ecran sans encoche, elle ne pretend pas en avoir une",
+         !surMoniteur.autourDeLEncoche)
+egal("elle s y centre sur l ecran", surMoniteur.cadre.midX, moniteur.cadre.midX)
+egal("en haut de cet ecran-la, pas d un autre", surMoniteur.cadre.maxY, 69 + 1080)
+
+// Repliee sur un ecran sans encoche : une pastille, pas une barre pleine
+// largeur qui generait la barre de menus.
+let pastille = geometrieIle(moniteur, ouverte: false)
+verifier("repliee, elle y reste discrete", pastille.cadre.width < 200)
+verifier("et basse", pastille.cadre.height < 40)
+
+// --- Raisons d ouvrir l ile ---------------------------------------------
+//
+// Quatre choses peuvent vouloir l ile ouverte, et elles se chevauchent. Le
+// defaut qu elles existent pour empecher : on survole l icone pendant que le
+// changement de titre l avait deja ouverte, le minuteur retombe, et elle se
+// referme sous le curseur.
+
+print("\nRaisons d ouvrir l ile")
+
+verifier("sans rien, elle reste fermee", !RaisonsDOuverture().ouverte)
+
+var r = RaisonsDOuverture()
+r.unTitre = true
+verifier("un titre seul ne l ouvre pas", !r.ouverte)
+
+r.survolDeLIcone = true
+verifier("le survol de l icone l ouvre", r.ouverte)
+r.survolDeLIcone = false
+verifier("et la quitter la referme", !r.ouverte)
+
+r.changementRecent = true
+verifier("un changement de titre l ouvre", r.ouverte)
+r.survolDeLIcone = true
+r.changementRecent = false
+verifier("le minuteur retombe, mais le curseur la retient", r.ouverte)
+
+// On passe de l icone a l ile sans la perdre entre les deux.
+r.survolDeLIcone = false
+r.survolDeLIle = true
+verifier("elle survit au passage de l icone a l ile", r.ouverte)
+r.survolDeLIle = false
+verifier("et se ferme quand on a tout quitte", !r.ouverte)
+
+r.epinglee = true
+verifier("un clic l epingle ouverte", r.ouverte)
+r.epinglee = false
+verifier("le clic suivant la relache", !r.ouverte)
+
+// Rien a montrer : aucune raison ne tient. Une ile vide sous l encoche ne
+// serait qu une tache.
+var muette = RaisonsDOuverture()
+muette.epinglee = true
+muette.survolDeLIcone = true
+muette.changementRecent = true
+verifier("sans titre, aucune raison ne tient", !muette.ouverte)
+
+// --- Apparence de l ile -------------------------------------------------
+
+print("\nApparence de l ile")
+
+egal("le verre est la matiere par defaut", Reglages().ile, ApparenceIle.verre)
+verifier("et l ile est montree par defaut", Reglages().ileAffichee)
+
+// Les reglages deja ecrits sur la machine n ont pas ces cles. Un `Codable`
+// bute sur une cle absente : sans valeurs optionnelles, la premiere ouverture
+// apres mise a jour repartirait des defauts, couleurs et listes comprises.
+let ancien = Data("""
+{"theme":"clair","accent":"FF0000","second":"00FF00","volume":0.5,
+ "vitesse":1.0,"api":"","demarrerEnLecture":false,"tailleVideo":"reduite"}
+""".utf8)
+if let relus = try? JSONDecoder().decode(Reglages.self, from: ancien) {
+  egal("d anciens reglages se relisent encore", relus.accent, "FF0000")
+  egal("et prennent le verre par defaut", relus.ile, ApparenceIle.verre)
+  verifier("sans perdre le theme choisi", relus.theme == .clair)
+} else {
+  echecs += 1
+  print("  ECHEC d anciens reglages se relisent encore — decodage refuse")
+}
+
+egal("une matiere inconnue retombe sur le verre",
+     Reglages(apparenceIle: "hologramme").ile, ApparenceIle.verre)
+
 // --- Bilan --------------------------------------------------------------
 
 print("\n\(passes) verifications passent, \(echecs) echouent\n")
