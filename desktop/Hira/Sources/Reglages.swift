@@ -85,6 +85,11 @@ struct Reglages: Codable, Equatable {
   var ileVisible: Bool? = true
   var apparenceIle: String? = ApparenceIle.verre.rawValue
 
+  /// Le dossier de musique surveille, s il y en a un. Optionnel pour la meme
+  /// raison que les deux champs ci-dessus, et vide tant qu on n en a choisi
+  /// aucun — l app marche entierement sans.
+  var dossierBibliotheque: String? = nil
+
   var ile: ApparenceIle { ApparenceIle(rawValue: apparenceIle ?? "") ?? .verre }
   var ileAffichee: Bool { ileVisible ?? true }
 }

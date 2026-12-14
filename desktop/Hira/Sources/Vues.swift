@@ -203,6 +203,10 @@ struct Fenetre: View {
   var surRadios: () -> Void
   var surPays: (String) -> Void
   @ObservedObject var mesListes: MesListes
+  @ObservedObject var bibliotheque: Bibliotheque
+  var surOuvrirBibliotheque: () -> Void
+  var surChoisirDossier: () -> Void
+  var surOublierDossier: () -> Void
   var surOuvrirListe: (ListeLocale) -> Void
   var surAjouter: (String, Titre?) -> Void
   var surCreerListe: (String) -> Void
@@ -309,6 +313,40 @@ struct Fenetre: View {
             .contentShape(Rectangle())
           }
           .buttonStyle(.plain)
+
+          // La bibliotheque juste apres les radios : comme elles, c est un
+          // rayon qui ne depend pas du Worker.
+          if bibliotheque.dossier != nil {
+            Button(action: surOuvrirBibliotheque) {
+              HStack(spacing: 9) {
+                ZStack {
+                  RoundedRectangle(cornerRadius: 5).fill(prefs.accent.opacity(0.22))
+                  Image(systemName: "externaldrive.fill.badge.music")
+                    .font(.system(size: 14)).foregroundStyle(prefs.accent)
+                }
+                .frame(width: 38, height: 38)
+                VStack(alignment: .leading, spacing: 1) {
+                  Text("Ma bibliotheque").font(.system(size: 13, weight: .medium))
+                  Text(bibliotheque.enLecture ? "lecture du dossier…" : "sur ce Mac")
+                    .font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if !bibliotheque.enLecture {
+                  Text("\(bibliotheque.titres.count)").font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+                }
+              }
+              .padding(.horizontal, 14).padding(.vertical, 6)
+              .frame(maxWidth: .infinity, alignment: .leading)
+              .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .contextMenu {
+              Button("Relire le dossier") { bibliotheque.relire() }
+              Button("Oublier ce dossier", role: .destructive) { surOublierDossier() }
+            }
+          }
+
           Divider().padding(.vertical, 6).padding(.horizontal, 14)
 
           ForEach(mesListes.listes) { mienne in
@@ -671,6 +709,22 @@ struct Fenetre: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .frame(width: 260)
+      }
+
+      ligne("Ma bibliotheque") {
+        HStack(spacing: 8) {
+          Text(bibliotheque.chemin.map { ($0 as NSString).abbreviatingWithTildeInPath }
+                 ?? "Aucun dossier")
+            .font(.system(size: 11))
+            .foregroundStyle(bibliotheque.dossier == nil ? .tertiary : .secondary)
+            .lineLimit(1)
+            .truncationMode(.head)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+          Button("Choisir…") { surChoisirDossier() }
+          Button("Oublier") { surOublierDossier() }
+            .disabled(bibliotheque.dossier == nil)
+        }
         .frame(width: 260)
       }
 

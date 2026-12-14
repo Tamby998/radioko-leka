@@ -39,6 +39,7 @@ final class Coordination {
   let memoire = MemoireDesRefus(journal: journaliser)
   let prefs = Preferences(journal: journaliser)
   let veille = Veille(journal: journaliser)
+  let bibliotheque = Bibliotheque(journal: journaliser)
   let centreDeLecture = CentreDeLecture(journal: journaliser)
   /// Posee par `lancerApplication`. Absente en verification et dans les tests,
   /// qui n ont pas de session graphique : tout fonctionne alors sans elle.
@@ -193,6 +194,11 @@ final class Coordination {
   }
 
   func demarrer() {
+    // Avant le Worker, et volontairement : la bibliotheque est sur le disque.
+    // Elle doit s ouvrir meme quand le Worker est eteint ou injoignable, et
+    // c est le seul rayon dont on puisse le promettre.
+    bibliotheque.reprendre(prefs.valeurs.dossierBibliotheque)
+
     Task { @MainActor in
       guard await Api.enLigne() else {
         etat.message = "Worker injoignable. Lance-le : cd api && npm run dev"
@@ -294,6 +300,22 @@ final class Coordination {
     etat.listeOuverte = mienne.id
     etat.message = "\(mienne.nom) — \(etat.titres.count) titres"
     journaliser("ma liste « \(mienne.nom) » : \(etat.titres.count) titres")
+  }
+
+  /// Ouvre la bibliotheque locale au centre.
+  ///
+  /// `listeOuverte` reste nul : « retirer de cette liste » n a pas de sens ici,
+  /// puisque ce qu on voit est le contenu d un dossier du disque. On enleve un
+  /// titre en enlevant le fichier, et la surveillance s en apercoit.
+  func ouvrirBibliotheque() {
+    etat.paysRadio = nil
+    etat.centre = .liste
+    etat.titres = bibliotheque.titres
+    etat.listeOuverte = nil
+    etat.message = bibliotheque.titres.isEmpty
+      ? "Aucun fichier lisible dans ce dossier"
+      : "Ma bibliotheque — \(bibliotheque.titres.count) titres"
+    journaliser("bibliotheque ouverte : \(bibliotheque.titres.count) titres")
   }
 
   func ajouter(_ identifiant: String, _ titre: Titre?) {
@@ -744,6 +766,26 @@ func lancerApplication() -> Never {
     surRadios: { coordination.ouvrirRadios() },
     surPays: { coordination.ouvrirRadios(pays: $0) },
     mesListes: coordination.mesListes,
+    bibliotheque: coordination.bibliotheque,
+    surOuvrirBibliotheque: { coordination.ouvrirBibliotheque() },
+    surChoisirDossier: {
+      // Le panneau du systeme, et rien d autre : c est lui qui donne l acces
+      // au dossier, et un champ de texte ou taper un chemin ne le donnerait
+      // pas le jour ou l app sera mise en bac a sable.
+      let panneau = NSOpenPanel()
+      panneau.canChooseDirectories = true
+      panneau.canChooseFiles = false
+      panneau.allowsMultipleSelection = false
+      panneau.prompt = "Surveiller"
+      panneau.message = "Choisis le dossier de musique a surveiller"
+      guard panneau.runModal() == .OK, let url = panneau.url else { return }
+      coordination.prefs.valeurs.dossierBibliotheque = url.path
+      coordination.bibliotheque.choisir(url)
+    },
+    surOublierDossier: {
+      coordination.prefs.valeurs.dossierBibliotheque = nil
+      coordination.bibliotheque.oublier()
+    },
     surOuvrirListe: { coordination.ouvrirMaListe($0) },
     surAjouter: { coordination.ajouter($0, $1) },
     surCreerListe: { coordination.creerListe($0) },

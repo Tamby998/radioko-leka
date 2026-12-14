@@ -453,6 +453,104 @@ if let relus = try? JSONDecoder().decode(Reglages.self, from: ancien) {
 egal("une matiere inconnue retombe sur le verre",
      Reglages(apparenceIle: "hologramme").ile, ApparenceIle.verre)
 
+// --- La bibliotheque locale ---------------------------------------------
+
+print("\nLa bibliotheque locale")
+
+verifier("un mp3 est de la musique", estUnFichierAudio("Vazo.mp3"))
+verifier("une extension en majuscules aussi", estUnFichierAudio("VAZO.M4A"))
+verifier("un flac aussi", estUnFichierAudio("/a/b/Vazo.flac"))
+verifier("une pochette n en est pas", !estUnFichierAudio("cover.jpg"))
+verifier("un fichier de notes non plus", !estUnFichierAudio("album.nfo"))
+verifier("un fichier sans extension non plus", !estUnFichierAudio("Vazo"))
+// macOS ne decode pas ogg : l accepter ne produirait que des titres muets.
+verifier("ni un ogg, que macOS ne lit pas", !estUnFichierAudio("Vazo.ogg"))
+
+egal("une uri locale porte son chemin",
+     uriDeFichier("/Users/x/Musique/Vazo.mp3"), "fichier:/Users/x/Musique/Vazo.mp3")
+egal("et se relit", cheminDeLUri("fichier:/Users/x/Musique/Vazo.mp3"),
+     "/Users/x/Musique/Vazo.mp3")
+verifier("une uri YouTube n est pas un fichier",
+         cheminDeLUri("youtube:abc123") == nil)
+verifier("ni un prefixe sans chemin", cheminDeLUri("fichier:") == nil)
+
+// --- Le nom tire du fichier ---------------------------------------------
+
+print("\nLe nom tire du fichier")
+
+egal("l extension tombe", nomDeSecours("/a/Vazo.mp3"), "Vazo")
+egal("le numero de piste aussi", nomDeSecours("/a/03 - Vazo.mp3"), "Vazo")
+egal("avec un point", nomDeSecours("/a/01. Nalainao.m4a"), "Nalainao")
+egal("sans separateur", nomDeSecours("/a/07 Tsy mitovy.flac"), "Tsy mitovy")
+egal("les tirets bas deviennent des espaces",
+     nomDeSecours("/a/mon_morceau.wav"), "mon morceau")
+// Un fichier qui n est qu un numero garde son nom : « 03 » vaut mieux que rien.
+egal("un nom qui n est qu un numero survit", nomDeSecours("/a/03.mp3"), "03")
+// Une annee n est pas un numero de piste : rien ne la suit.
+egal("une annee seule n est pas une piste", nomDeSecours("/a/1979.mp3"), "1979")
+
+// --- Le titre produit ---------------------------------------------------
+
+print("\nLe titre produit")
+
+let local = titreLocal(chemin: "/Users/x/Musique/Vazo.mp3", titre: "Vazo",
+                       artiste: "Rossy", dureeMs: 200_000, pochette: nil)
+egal("il prend l etiquette du fichier", local.title, "Vazo")
+egal("et son artiste", local.artiste, "Rossy")
+// Ce qui decide du moteur : sans cela, `lancer` enverrait le fichier a la
+// WebView de YouTube, qui n en ferait rien.
+verifier("il ne veut pas de lecteur video", !local.videoObligatoire)
+verifier("ce n est pas un clip", local.video == nil)
+verifier("ni une radio", !local.estRadio)
+
+let sansEtiquette = titreLocal(chemin: "/a/05 - Sans etiquette.mp3", titre: nil,
+                               artiste: nil, dureeMs: 0, pochette: nil)
+egal("sans etiquette, le nom vient du fichier",
+     sansEtiquette.title, "Sans etiquette")
+egal("et l artiste est dit franchement",
+     sansEtiquette.artiste, "Ma bibliotheque")
+// Une etiquette vide est une etiquette absente : sans cela, la ligne
+// s afficherait vide au lieu de retomber sur le nom du fichier.
+egal("une etiquette vide retombe sur le fichier",
+     titreLocal(chemin: "/a/Vazo.mp3", titre: "  ", artiste: "",
+                dureeMs: 0, pochette: nil).title, "Vazo")
+
+// L adresse doit survivre a `URL(string:)`, c est ce que `lancer` lui fait.
+// Un chemin avec un espace ou un accent ne survit pas sans encodage.
+let accentue = titreLocal(chemin: "/a/Mes Musiques/Été à Tana.mp3", titre: nil,
+                          artiste: nil, dureeMs: 0, pochette: nil)
+if let flux = accentue.streamUrl, let url = URL(string: flux) {
+  egal("un chemin accentue se relit entier", url.path, "/a/Mes Musiques/Été à Tana.mp3")
+  verifier("et reste un fichier", url.isFileURL)
+} else {
+  echecs += 1
+  print("  ECHEC un chemin accentue se relit entier — adresse illisible")
+}
+
+let range = trierTitresLocaux([
+  titreLocal(chemin: "/a/c.mp3", titre: "Zebu", artiste: "Rossy",
+             dureeMs: 0, pochette: nil),
+  titreLocal(chemin: "/a/a.mp3", titre: "Anio", artiste: "Rossy",
+             dureeMs: 0, pochette: nil),
+  titreLocal(chemin: "/a/b.mp3", titre: "Tsiky", artiste: "Lowis",
+             dureeMs: 0, pochette: nil),
+])
+egal("l artiste range d abord", range.map(\.artiste), ["Lowis", "Rossy", "Rossy"])
+egal("puis le titre", range.map(\.title), ["Tsiky", "Anio", "Zebu"])
+
+// Les reglages deja sur la machine n ont pas la cle du dossier.
+let avantBibliotheque = Data("""
+{"theme":"sombre","accent":"F2C94C","second":"7BD88F","volume":1.0,
+ "vitesse":1.0,"api":"","demarrerEnLecture":true,"tailleVideo":"grande"}
+""".utf8)
+if let relus = try? JSONDecoder().decode(Reglages.self, from: avantBibliotheque) {
+  verifier("d anciens reglages se relisent sans dossier",
+           relus.dossierBibliotheque == nil)
+} else {
+  echecs += 1
+  print("  ECHEC d anciens reglages se relisent sans dossier — decodage refuse")
+}
+
 // --- Bilan --------------------------------------------------------------
 
 print("\n\(passes) verifications passent, \(echecs) echouent\n")

@@ -374,6 +374,7 @@ que cote Worker, cote navigateur et cote terminal.
 |---|---|---|
 | catalogue mondial | `WKWebView`, lecteur officiel | la video, 200 x 200 au minimum |
 | Audius, Jamendo | `AVPlayer` | la pochette ; rien n est ecrit sur le disque |
+| fichiers du Mac | `AVPlayer` | la pochette incluse dans le fichier |
 
 `LecteurAudio` expose la meme surface que le lecteur video — `jouer`,
 `basculer`, `aller`, `surFin`, `surLecture` — si bien que la coordination route
@@ -398,6 +399,48 @@ audio : lecture
 **Les suggestions ne sont plus filtrees.** Elles l etaient tant que l audio
 direct ne jouait pas : sur le rayon Hip-Hop, 8 des 9 propositions etaient
 ecartees. Elles comptent toutes, maintenant.
+
+## La bibliotheque locale
+
+Un dossier de musique de la machine, choisi dans les reglages, apparait comme un
+rayon a cote des radios.
+
+**Elle a coute presque rien, et c est la preuve que la frontiere tient.** Le
+moteur n a pas bouge d une ligne : un fichier local se declare `audioOnly`,
+porte une `streamUrl` en `file://`, et `lancer` l envoie vers `AVPlayer` comme
+un titre Jamendo. `Bibliotheque` ne fabrique que des `Titre` ; le reste de
+l app ne sait pas qu ils viennent du disque.
+
+Ce n est pas du telechargement, et la distinction compte : rien n est rapatrie,
+rien n est copie. On lit des fichiers qui sont deja la.
+
+| Point | Choix |
+|---|---|
+| extensions | une liste fermee — `mp3 m4a m4b aac wav aif aiff caf flac alac` |
+| `.ogg`, `.opus` | ecartes : macOS ne les decode pas, les accepter ne donnerait que des titres muets |
+| surveillance | `FSEvents` sur l arbre entier |
+| etiquettes absentes | le nom vient du fichier, debarrasse du numero de piste |
+| pochette incluse | extraite une fois dans `pochettes/`, parce qu `AsyncImage` veut une URL |
+| borne | 5 000 fichiers, dite dans le journal |
+
+`FSEvents` et non un `DispatchSource` sur le dossier : celui-ci ne voit que son
+premier niveau, ce qui ne sert a rien pour une discotheque rangee en
+Artiste/Album. La latence est d une seconde, pour qu un copier-coller de cent
+fichiers provoque une relecture et non cent.
+
+**Elle se charge avant le Worker**, et c est volontaire : c est le seul rayon
+qui s ouvre quand le Worker est eteint.
+
+Verifie avec de vrais fichiers, dont un sous-dossier, un `cover.jpg` et un
+`album.nfo` qui ne doivent pas apparaitre :
+
+```
+bibliotheque : dossier …/musique-test
+bibliotheque : surveillee
+bibliotheque : 3 titres
+bibliotheque : 4 titres     <- un fichier ajoute a chaud
+bibliotheque : 3 titres     <- et retire
+```
 
 ## La recherche
 
@@ -703,7 +746,6 @@ local et le deploye, ce qui arrive plusieurs fois par jour.
 ## Ce qui reste a faire
 
 - le **mini-lecteur** en deuxieme fenetre ;
-- la **bibliotheque locale surveillee** ;
 
 ## Un defaut trouve en verifiant, et corrige
 
