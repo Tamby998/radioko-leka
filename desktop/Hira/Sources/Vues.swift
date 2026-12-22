@@ -204,6 +204,7 @@ struct Fenetre: View {
   var surPays: (String) -> Void
   @ObservedObject var mesListes: MesListes
   @ObservedObject var bibliotheque: Bibliotheque
+  @ObservedObject var catalogue: Catalogue
   var surOuvrirBibliotheque: () -> Void
   var surChoisirDossier: () -> Void
   var surOublierDossier: () -> Void
@@ -289,6 +290,16 @@ struct Fenetre: View {
     VStack(alignment: .leading, spacing: 2) {
       Text("Rayons").font(.caption).foregroundStyle(.secondary)
         .padding(.horizontal, 14).padding(.top, 10)
+      // Un catalogue servi par le cache doit le dire. Sans cette ligne, les
+      // rayons ont l air vivants et chaque clic finit sur un echec de lecture.
+      if let mention = catalogue.mention {
+        HStack(spacing: 4) {
+          Image(systemName: "bolt.horizontal.circle").font(.system(size: 9))
+          Text(mention).font(.system(size: 9)).lineLimit(1)
+        }
+        .foregroundStyle(.tertiary)
+        .padding(.horizontal, 14).padding(.top, 1)
+      }
       ScrollView {
         VStack(alignment: .leading, spacing: 1) {
           // Les radios en tete : c est le seul rayon qui joue du direct, et on

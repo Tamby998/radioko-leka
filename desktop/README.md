@@ -428,8 +428,9 @@ premier niveau, ce qui ne sert a rien pour une discotheque rangee en
 Artiste/Album. La latence est d une seconde, pour qu un copier-coller de cent
 fichiers provoque une relecture et non cent.
 
-**Elle se charge avant le Worker**, et c est volontaire : c est le seul rayon
-qui s ouvre quand le Worker est eteint.
+**Elle se charge avant le Worker**, et c est volontaire : depuis le cache du
+catalogue, les autres rayons s affichent aussi hors ligne, mais elle reste la
+seule qui **joue** quand le Worker est eteint.
 
 Verifie avec de vrais fichiers, dont un sous-dossier, un `cover.jpg` et un
 `album.nfo` qui ne doivent pas apparaitre :
@@ -440,6 +441,45 @@ bibliotheque : surveillee
 bibliotheque : 3 titres
 bibliotheque : 4 titres     <- un fichier ajoute a chaud
 bibliotheque : 3 titres     <- et retire
+```
+
+## Le cache du catalogue
+
+Worker eteint, `demarrer` sortait sur un message et la colonne des rayons
+restait vide : l app s ouvrait sur rien. Le catalogue de la derniere session
+est maintenant garde dans `catalogue.json`, a cote de `listes.json`, et relu
+**avant** de savoir si le Worker repond.
+
+**Il ne promet pas la lecture.** Un flux reste un flux : hors ligne on voit
+les rayons, on navigue, on remplit ses listes, et seuls les fichiers de la
+bibliotheque locale se jouent. C est pour cela que chaque chose servie par le
+cache le dit — la colonne porte « hors ligne — catalogue il y a 2 h », et le
+rayon ouvert « 50 titres (cache, lecture impossible) ». Sans ces mentions
+l app aurait l air vivante et chaque clic finirait sur un echec.
+
+| Point | Choix |
+|---|---|
+| contenu | genres, playlists, et les titres des rayons deja ouverts |
+| radios | **pas gardees** — une station est du direct, en garder la liste promettrait une antenne muette |
+| plafond | 20 rayons, les plus vieux partent les premiers |
+| reponse vide | n ecrase jamais le cache : c est presque toujours une coupure, pas un rayon qui s est vide |
+| lecture auto | desactivee sur du cache, sinon le premier geste de l app serait une erreur |
+| pochettes | `URLCache.shared` agrandi et pose sur le disque, dans `images/` |
+
+Le choix « frais ou cache » est une fonction a part, `servir(frais:garde:)`,
+et non un `if` dans `ouvrir` : c est la seule decision du cache qui puisse mal
+tourner, et elle se teste au lieu de se verifier a l ecran.
+
+Verifie en lancant l app deux fois, la seconde contre un Worker injoignable :
+
+```
+catalogue : aucun cache (…/catalogue.json)   <- premier lancement
+worker : en ligne
+genres : 8, playlists : 1
+gasy : 50 titres
+
+catalogue : 8 genres, 1 playlists, 1 rayons gardes (il y a 1 min)
+worker : injoignable, catalogue servi par le cache
 ```
 
 ## La recherche

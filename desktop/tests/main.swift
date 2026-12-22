@@ -551,6 +551,112 @@ if let relus = try? JSONDecoder().decode(Reglages.self, from: avantBibliotheque)
   print("  ECHEC d anciens reglages se relisent sans dossier — decodage refuse")
 }
 
+// --- Le cache du catalogue ----------------------------------------------
+
+print("\nLe cache du catalogue")
+
+egal("un genre a son espace de noms", cleDeGenre("gasy"), "genre:gasy")
+egal("une playlist a le sien", cleDePlaylist("gasy"), "playlist:gasy")
+verifier("et les deux ne se confondent pas",
+         cleDeGenre("gasy") != cleDePlaylist("gasy"))
+
+func rayonTest(_ titres: Int, _ vu: Date) -> RayonEnCache {
+  RayonEnCache(
+    titres: (0..<titres).map {
+      Titre(uri: "test:\($0)", title: "T\($0)", artists: [], durationMs: 0,
+            artworkUrl: nil, capabilities: ["stream"], requiresVisiblePlayer: false,
+            streamUrl: nil)
+    },
+    vu: vu)
+}
+
+let maintenant = Date(timeIntervalSince1970: 1_800_000_000)
+var beaucoup: [String: RayonEnCache] = [:]
+for i in 0..<30 {
+  // Le rayon 0 est le plus vieux, le 29 le plus frais.
+  beaucoup["genre:r\(i)"] = rayonTest(1, maintenant.addingTimeInterval(Double(i)))
+}
+let elagues = rayonsElagues(beaucoup, garder: 20)
+egal("on ne garde que le plafond", elagues.count, 20)
+verifier("le plus frais reste", elagues["genre:r29"] != nil)
+verifier("le plus vieux part", elagues["genre:r0"] == nil)
+verifier("la coupure tombe au bon endroit",
+         elagues["genre:r10"] != nil && elagues["genre:r9"] == nil)
+
+let peu = ["genre:a": rayonTest(1, maintenant)]
+egal("sous le plafond, rien ne bouge", rayonsElagues(peu, garder: 20), peu)
+egal("un plafond nul vide tout", rayonsElagues(peu, garder: 0), [:])
+
+// --- Frais ou cache -----------------------------------------------------
+
+print("\nFrais ou cache")
+
+let troisFrais = rayonTest(3, maintenant).titres
+let deuxGardes = rayonTest(2, maintenant).titres
+
+egal("le frais passe devant le cache",
+     servir(frais: troisFrais, garde: deuxGardes), .frais(troisFrais))
+egal("le frais passe meme sans cache",
+     servir(frais: troisFrais, garde: nil), .frais(troisFrais))
+egal("sans frais, le cache sert",
+     servir(frais: [], garde: deuxGardes), .cache(deuxGardes))
+egal("sans rien, rien", servir(frais: [], garde: nil), .vide)
+// Un cache vide n est pas un cache : il ne doit pas donner le ton « cache,
+// lecture impossible » sur un rayon qui n affiche rien.
+egal("un cache vide ne compte pas", servir(frais: [], garde: []), .vide)
+
+// --- L age du cache -----------------------------------------------------
+
+print("\nL age du cache")
+
+egal("quelques minutes", ageDuCache(maintenant.addingTimeInterval(-300),
+                                   maintenant: maintenant), "il y a 5 min")
+egal("jamais zero minute", ageDuCache(maintenant.addingTimeInterval(-10),
+                                     maintenant: maintenant), "il y a 1 min")
+egal("des heures", ageDuCache(maintenant.addingTimeInterval(-7200),
+                              maintenant: maintenant), "il y a 2 h")
+egal("des jours", ageDuCache(maintenant.addingTimeInterval(-3 * 86_400),
+                             maintenant: maintenant), "il y a 3 j")
+egal("au dela, on arrondit", ageDuCache(maintenant.addingTimeInterval(-90 * 86_400),
+                                        maintenant: maintenant), "il y a plus d un mois")
+// Une horloge qui recule ne doit pas produire « il y a -4 min ».
+egal("une horloge qui recule", ageDuCache(maintenant.addingTimeInterval(240),
+                                          maintenant: maintenant), "a l instant")
+
+// --- Le catalogue se relit ----------------------------------------------
+
+print("\nLe catalogue se relit")
+
+let aEcrire = CatalogueEnCache(
+  genres: [Genre(slug: "gasy", label: "Musique malgache", tagline: "De Mahaleo…",
+                 count: 75, pochettes: ["https://x/1.jpg"])],
+  playlists: [Playlist(slug: "hira", title: "Decouverte Hira", kind: "editoriale",
+                       description: "Catalogue de depart", count: 5, pochettes: nil)],
+  rayons: ["genre:gasy": rayonTest(2, maintenant)],
+  ecrit: maintenant)
+
+let encodeur = JSONEncoder()
+encodeur.dateEncodingStrategy = .iso8601
+let decodeur = JSONDecoder()
+decodeur.dateDecodingStrategy = .iso8601
+
+if let octets = try? encodeur.encode(aEcrire),
+   let relu = try? decodeur.decode(CatalogueEnCache.self, from: octets) {
+  egal("les genres reviennent", relu.genres.map(\.slug), ["gasy"])
+  egal("avec leur mosaique", relu.genres.first?.pochettes ?? [], ["https://x/1.jpg"])
+  egal("les playlists aussi", relu.playlists.map(\.slug), ["hira"])
+  egal("et les titres gardes", relu.rayons["genre:gasy"]?.titres.count, 2)
+  egal("la date survit a l aller-retour", relu.ecrit, maintenant)
+} else {
+  echecs += 1
+  print("  ECHEC le catalogue se relit — encodage ou decodage refuse")
+}
+
+// Un cache illisible ne doit jamais faire tomber le demarrage.
+verifier("un cache corrompu se refuse proprement",
+         (try? decodeur.decode(CatalogueEnCache.self,
+                               from: Data("{\"genres\":".utf8))) == nil)
+
 // --- Bilan --------------------------------------------------------------
 
 print("\n\(passes) verifications passent, \(echecs) echouent\n")

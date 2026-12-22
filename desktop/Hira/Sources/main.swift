@@ -40,6 +40,7 @@ final class Coordination {
   let prefs = Preferences(journal: journaliser)
   let veille = Veille(journal: journaliser)
   let bibliotheque = Bibliotheque(journal: journaliser)
+  let catalogue = Catalogue(journal: journaliser)
   let centreDeLecture = CentreDeLecture(journal: journaliser)
   /// Posee par `lancerApplication`. Absente en verification et dans les tests,
   /// qui n ont pas de session graphique : tout fonctionne alors sans elle.
@@ -194,21 +195,40 @@ final class Coordination {
   }
 
   func demarrer() {
+    // Avant la premiere image : les pochettes doivent survivre a la fermeture
+    // de l app, sinon un catalogue restitue hors ligne s affiche en gris.
+    agrandirLeCacheDesImages()
+
     // Avant le Worker, et volontairement : la bibliotheque est sur le disque.
     // Elle doit s ouvrir meme quand le Worker est eteint ou injoignable, et
     // c est le seul rayon dont on puisse le promettre.
     bibliotheque.reprendre(prefs.valeurs.dossierBibliotheque)
 
+    // Pour la meme raison, et avant de savoir si le Worker repond : le
+    // catalogue de la derniere session remplit la colonne tout de suite. Le
+    // frais le remplacera dans la seconde si le Worker est la.
+    if !catalogue.genres.isEmpty || !catalogue.playlists.isEmpty {
+      etat.genres = catalogue.genres
+      etat.playlists = catalogue.playlists
+    }
+
     Task { @MainActor in
       guard await Api.enLigne() else {
-        etat.message = "Worker injoignable. Lance-le : cd api && npm run dev"
-        journaliser("worker : injoignable")
+        // Deux messages, parce que deux situations : une app vide ou une app
+        // navigable. Dire « lance le Worker » devant un catalogue affiche
+        // laisserait croire que rien ne marche.
+        etat.message = catalogue.depuisLeCache
+          ? "Worker injoignable — catalogue de la derniere session, lecture impossible"
+          : "Worker injoignable. Lance-le : cd api && npm run dev"
+        journaliser("worker : injoignable"
+                    + (catalogue.depuisLeCache ? ", catalogue servi par le cache" : ""))
         return
       }
       journaliser("worker : en ligne")
       do {
         etat.genres = try await Api.genres()
         etat.playlists = (try? await Api.playlists()) ?? []
+        catalogue.frais(genres: etat.genres, playlists: etat.playlists)
         journaliser("genres : \(etat.genres.count), playlists : \(etat.playlists.count)")
         // `--radios` verifie une lecture en direct sans clavier.
         if CommandLine.arguments.contains("--radios") {
@@ -398,9 +418,18 @@ final class Coordination {
     journaliser("centre : liste")
     Task { @MainActor in
       etat.message = "Ouverture de \(liste.title)…"
-      etat.titres = (try? await Api.playlist(liste.slug)) ?? []
-      journaliser("playlist \(liste.slug) : \(etat.titres.count) titres")
-      etat.message = "\(liste.title) — \(etat.titres.count) titres"
+      let cle = cleDePlaylist(liste.slug)
+      let frais = (try? await Api.playlist(liste.slug)) ?? []
+      if case .cache(let gardes) = servir(frais: frais, garde: catalogue.titres(cle)) {
+        etat.titres = gardes
+        etat.message = "\(liste.title) — \(gardes.count) titres (cache, lecture impossible)"
+        journaliser("playlist \(liste.slug) : \(gardes.count) titres depuis le cache")
+        return
+      }
+      etat.titres = frais
+      catalogue.retenir(frais, pour: cle)
+      journaliser("playlist \(liste.slug) : \(frais.count) titres")
+      etat.message = "\(liste.title) — \(frais.count) titres"
     }
   }
 
@@ -411,9 +440,20 @@ final class Coordination {
     journaliser("centre : liste")
     Task { @MainActor in
       etat.message = "Ouverture de \(genre.label)…"
-      etat.titres = (try? await Api.genre(genre.slug)) ?? []
-      journaliser("\(genre.slug) : \(etat.titres.count) titres")
-      etat.message = "\(genre.label) — \(etat.titres.count) titres"
+      let cle = cleDeGenre(genre.slug)
+      let frais = (try? await Api.genre(genre.slug)) ?? []
+      if case .cache(let gardes) = servir(frais: frais, garde: catalogue.titres(cle)) {
+        etat.titres = gardes
+        etat.message = "\(genre.label) — \(gardes.count) titres (cache, lecture impossible)"
+        journaliser("\(genre.slug) : \(gardes.count) titres depuis le cache")
+        // Pas de lecture automatique sur du cache : elle echouerait, et le
+        // premier geste de l app serait une erreur.
+        return
+      }
+      etat.titres = frais
+      catalogue.retenir(frais, pour: cle)
+      journaliser("\(genre.slug) : \(frais.count) titres")
+      etat.message = "\(genre.label) — \(frais.count) titres"
       // Au hasard plutot que le premier : entendre « Moto » a chaque ouverture
       // lasse vite, et la liste est deja triee par vues — le premier titre
       // serait toujours le meme.
@@ -767,6 +807,7 @@ func lancerApplication() -> Never {
     surPays: { coordination.ouvrirRadios(pays: $0) },
     mesListes: coordination.mesListes,
     bibliotheque: coordination.bibliotheque,
+    catalogue: coordination.catalogue,
     surOuvrirBibliotheque: { coordination.ouvrirBibliotheque() },
     surChoisirDossier: {
       // Le panneau du systeme, et rien d autre : c est lui qui donne l acces

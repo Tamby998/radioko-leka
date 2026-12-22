@@ -39,7 +39,9 @@ struct Titre: Codable, Identifiable, Hashable {
   static func == (a: Titre, b: Titre) -> Bool { a.uri == b.uri }
 }
 
-struct Genre: Decodable, Identifiable, Hashable {
+// Codable et non Decodable seul : le cache du catalogue les reecrit sur le
+// disque pour que la colonne des rayons survive a un Worker eteint.
+struct Genre: Codable, Identifiable, Hashable {
   let slug: String
   let label: String
   let tagline: String
@@ -56,7 +58,7 @@ struct PaysRadio: Decodable, Identifiable, Hashable {
   var id: String { code }
 }
 
-struct Playlist: Decodable, Identifiable, Hashable {
+struct Playlist: Codable, Identifiable, Hashable {
   let slug: String
   let title: String
   let kind: String
