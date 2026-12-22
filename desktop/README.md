@@ -686,6 +686,11 @@ L image porte l app, un lien vers Applications, et un `Lisez-moi.txt` qui
 explique le refus de Gatekeeper — on le lira parce qu il est la, pas dans un
 message qu on aura perdu.
 
+**Seule `universel` fixe le plancher a macOS 13.** C est la seule cible qui
+passe `-target …-macos$(MIN)` ; `make tout` compile pour le macOS de la
+machine, et le `.app` qui en sort refuse de demarrer sur plus ancien. Celui
+qu on donne vient donc toujours de `make universel`, jamais de `make tout`.
+
 **La cible `dmg` ne depend pas du bundle**, et c est volontaire : elle en
 dependait, make reconstruisait alors a l architecture de la machine et
 ecrasait la version universelle qu on venait de produire. `make universel dmg`
@@ -699,12 +704,12 @@ Ce qui a ete verifie sur la tranche arm64, faute de pouvoir l executer :
 
 | | |
 |---|---|
-| taille | 1 897 376 octets, contre 1 893 872 pour Intel |
+| taille | 2 519 512 octets, contre 2 505 624 pour Intel |
 | cadres lies | AVFoundation, AppKit, MediaPlayer, Network, SwiftUI, WebKit |
-| plateforme | macOS, `minos 14.0`, SDK 15.5 |
-| symboles du projet | 4056 |
+| plateforme | macOS, `minos 13.0`, SDK 27.3 |
+| symboles definis (`nm -U`) | 7801, contre 7659 pour Intel |
 
-Les 4056 symboles sont ce qui compte : une tranche vide ou tronquee n en
+Les 7801 symboles sont ce qui compte : une tranche vide ou tronquee n en
 porterait aucun. **Elle n a pourtant jamais ete executee** — compilee a
 l aveugle depuis une machine Intel, seul un Mac a puce Apple le dira.
 
@@ -712,7 +717,7 @@ l aveugle depuis une machine Intel, seul un Mac a puce Apple le dira.
 
 | | |
 |---|---|
-| macOS 13 minimum | `LSMinimumSystemVersion` dans l Info.plist |
+| macOS 13 minimum | `LSMinimumSystemVersion` dans l Info.plist, et `minos 13.0` dans les deux tranches |
 | Signature ad-hoc | Gatekeeper bloque au premier lancement |
 | Quota partage | la cle YouTube du Worker sert tout le monde |
 
