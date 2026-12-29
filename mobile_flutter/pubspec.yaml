@@ -31,7 +31,6 @@ dependencies:
   audio_service: ^0.18.15
 
   http: ^1.2.2
-  path_provider: ^2.1.4
   shared_preferences: ^2.3.2
 
 dev_dependencies:

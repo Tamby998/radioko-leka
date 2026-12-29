@@ -1,9 +1,15 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 
+import 'player/permission_notifications.dart';
 import 'player/playback_controller.dart';
 import 'player/service_arriere_plan.dart';
+import 'reglages/magasin_reglages.dart';
+import 'reglages/veille.dart';
 import 'services/api_client.dart';
+import 'ui/reglages.dart';
 import 'ui/barre_flottante.dart';
 import 'ui/image_pochette.dart';
 import 'ui/ouverture.dart';
@@ -45,24 +51,67 @@ const _surfaceHaute = Color(0xFF212127);
 /// sortait en turquoise, une couleur qui n'existe nulle part dans ce projet.
 /// Un schema incomplet ne se voit pas a la compilation, seulement a l'ecran,
 /// et seulement sur l'ecran qu'on n'a pas regarde.
-final schemaSombre = ColorScheme.fromSeed(
-  seedColor: couleurRadio,
-  brightness: Brightness.dark,
-).copyWith(
-  primary: couleurRadio,
-  onPrimary: const Color(0xFF1A1503),
-  secondary: couleurLeka,
-  onSecondary: const Color(0xFF05140A),
-  surface: _fond,
-  onSurface: const Color(0xFFF4F4F6),
-  surfaceContainerLow: _surface,
-  surfaceContainer: _surface,
-  surfaceContainerHigh: _surfaceHaute,
-  surfaceContainerHighest: _surfaceHaute,
-  onSurfaceVariant: const Color(0xFF9A9AA4),
-  outline: const Color(0xFF34343C),
-  outlineVariant: const Color(0xFF26262D),
-);
+/// Les memes neutres, cote clair.
+///
+/// Du blanc pur donnait un ecran qui brule a cote des pochettes : les
+/// surfaces sont a peine teintees, et c'est l'accent qui porte la couleur,
+/// exactement comme en sombre.
+const _fondClair = Color(0xFFFBFBFD);
+const _surfaceClaire = Color(0xFFF2F2F6);
+const _surfaceClaireHaute = Color(0xFFE8E8EE);
+
+/// Le schema, construit a partir de l'accent choisi.
+///
+/// Ce n'est plus une constante depuis que l'accent se regle : la graine
+/// change, les surfaces non.
+ColorScheme schemaDe(Color graine, Brightness luminosite) {
+  final base = ColorScheme.fromSeed(
+    seedColor: graine,
+    brightness: luminosite,
+  );
+  // Noir ou blanc sur l'accent, selon ce qui se lit. Un or clair portait du
+  // texte blanc illisible des qu'on a quitte la seule couleur du depart.
+  final surAccent = graine.computeLuminance() > 0.45
+      ? const Color(0xFF14130D)
+      : const Color(0xFFFFFFFF);
+
+  if (luminosite == Brightness.dark) {
+    return base.copyWith(
+      primary: graine,
+      onPrimary: surAccent,
+      secondary: couleurLeka,
+      onSecondary: const Color(0xFF05140A),
+      surface: _fond,
+      onSurface: const Color(0xFFF4F4F6),
+      surfaceContainerLow: _surface,
+      surfaceContainer: _surface,
+      surfaceContainerHigh: _surfaceHaute,
+      surfaceContainerHighest: _surfaceHaute,
+      onSurfaceVariant: const Color(0xFF9A9AA4),
+      outline: const Color(0xFF34343C),
+      outlineVariant: const Color(0xFF26262D),
+    );
+  }
+
+  return base.copyWith(
+    primary: graine,
+    onPrimary: surAccent,
+    secondary: couleurLeka,
+    onSecondary: const Color(0xFF05140A),
+    surface: _fondClair,
+    onSurface: const Color(0xFF14141A),
+    surfaceContainerLow: _surfaceClaire,
+    surfaceContainer: _surfaceClaire,
+    surfaceContainerHigh: _surfaceClaireHaute,
+    surfaceContainerHighest: _surfaceClaireHaute,
+    onSurfaceVariant: const Color(0xFF5B5B66),
+    outline: const Color(0xFFC9C9D2),
+    outlineVariant: const Color(0xFFDFDFE6),
+  );
+}
+
+/// Le sombre d'origine, garde pour tout ce qui lisait `schemaSombre`.
+final schemaSombre = schemaDe(couleurRadio, Brightness.dark);
 
 /// Le service d'arriere-plan se monte avant l'ecran.
 ///
@@ -92,6 +141,12 @@ Future<void> main() async {
     service = null;
   }
 
+  // Juste apres le service, et avant le premier ecran : sans cette demande,
+  // la notification de lecture ne s'affiche pas sur Android 13 et au-dela.
+  // On n'attend pas de reponse pour demarrer — l'app s'ouvre pendant que la
+  // boite de dialogue est posee.
+  unawaited(demanderLesNotifications());
+
   runApp(RadiokoLekaApp(service: service));
 }
 
@@ -115,23 +170,38 @@ class _RadiokoLekaAppState extends State<RadiokoLekaApp> {
     // Les listes sont sur le disque : on les relit avant que l'onglet ne
     // s'ouvre, sinon il s'affiche vide une fraction de seconde.
     magasinListes.charger();
+
+    // Le volume et la vitesse gardes rejoignent le lecteur des leur lecture,
+    // et a chaque changement ensuite. Le magasin ne connait pas le lecteur :
+    // c'est l'app qui les presente l'un a l'autre.
+    magasinReglages
+      ..surVolume = _lecture.poserVolume
+      ..surVitesse = _lecture.poserVitesse
+      ..charger();
+    magasinReglages.addListener(_redessiner);
+
+    // La veille met en pause, elle n'arrete pas : la file reste en place.
+    veille.surEcheance = _lecture.mettreEnPause;
   }
+
+  void _redessiner() => setState(() {});
 
   @override
   void dispose() {
+    magasinReglages.removeListener(_redessiner);
     _lecture.dispose();
     _api.close();
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final sombre = ThemeData(
+  ThemeData _theme(Brightness luminosite) {
+    final schema = schemaDe(magasinReglages.accent, luminosite);
+    return ThemeData(
       useMaterial3: true,
-      colorScheme: schemaSombre,
-      scaffoldBackgroundColor: schemaSombre.surface,
+      colorScheme: schema,
+      scaffoldBackgroundColor: schema.surface,
       appBarTheme: AppBarTheme(
-        backgroundColor: schemaSombre.surface,
+        backgroundColor: schema.surface,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         centerTitle: true,
@@ -146,12 +216,12 @@ class _RadiokoLekaAppState extends State<RadiokoLekaApp> {
       ),
       sliderTheme: SliderThemeData(
         trackHeight: 3,
-        activeTrackColor: schemaSombre.primary,
-        inactiveTrackColor: schemaSombre.outlineVariant,
-        thumbColor: schemaSombre.primary,
+        activeTrackColor: schema.primary,
+        inactiveTrackColor: schema.outlineVariant,
+        thumbColor: schema.primary,
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-        overlayColor: schemaSombre.primary.withValues(alpha: 0.12),
+        overlayColor: schema.primary.withValues(alpha: 0.12),
       ),
       listTileTheme: const ListTileThemeData(
         shape: RoundedRectangleBorder(
@@ -159,13 +229,16 @@ class _RadiokoLekaAppState extends State<RadiokoLekaApp> {
         ),
       ),
     );
+  }
 
+  @override
+  Widget build(BuildContext context) {
     return MaterialApp(
       title: 'RadiokoLeka',
       debugShowCheckedModeBanner: false,
-      theme: sombre,
-      darkTheme: sombre,
-      themeMode: ThemeMode.dark,
+      theme: _theme(Brightness.light),
+      darkTheme: _theme(Brightness.dark),
+      themeMode: magasinReglages.mode,
       // L'ouverture se pose par-dessus l'accueil, qui est construit dessous
       // des la premiere frame : les appels reseau partent pendant qu'elle
       // joue, et la liste est la quand le voile se leve.
@@ -196,7 +269,7 @@ class _AccueilState extends State<Accueil> {
       body: SafeArea(
         child: Column(
           children: [
-            const EnTete(),
+            EnTete(lecture: widget.lecture),
             Expanded(
               child: IndexedStack(
                 index: _onglet,
@@ -231,14 +304,20 @@ class _AccueilState extends State<Accueil> {
   }
 }
 
-/// Le bandeau du haut : le logo, et le nom qu'il porte.
+/// Le bandeau du haut : le logo, le nom qu'il porte, et l'acces aux reglages.
+///
+/// Une roue dentee ici plutot qu'un cinquieme onglet : les quatre onglets
+/// sont des destinations ou l'on revient, les reglages un detour dont on
+/// ressort.
 class EnTete extends StatelessWidget {
-  const EnTete({super.key});
+  const EnTete({super.key, required this.lecture});
+
+  final PlaybackController lecture;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
       child: Row(
         children: [
           Image.asset('assets/logo.png', width: 28, height: 28),
@@ -249,6 +328,41 @@ class EnTete extends StatelessWidget {
                   fontWeight: FontWeight.w600,
                   letterSpacing: 0.2,
                 ),
+          ),
+          const Spacer(),
+          // Le minuteur arme se voit depuis n'importe quel onglet : sinon on
+          // ne sait plus si la musique va s'arreter, ni quand.
+          ListenableBuilder(
+            listenable: veille,
+            builder: (context, _) => veille.armee
+                ? Padding(
+                    padding: const EdgeInsets.only(right: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.bedtime_rounded,
+                          size: 15,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          restantLisible(veille.restant),
+                          style: Theme.of(context).textTheme.labelSmall,
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          IconButton(
+            tooltip: 'Reglages',
+            icon: const Icon(Icons.tune_rounded, size: 21),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => VueReglages(lecture: lecture),
+              ),
+            ),
           ),
         ],
       ),

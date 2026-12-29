@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 
 import '../models/track.dart';
+import 'playback_controller.dart' show Repetition;
 
 /// Le service qui tient la lecture quand l'app n'est plus a l'ecran.
 ///
@@ -24,6 +25,8 @@ class ServiceArrierePlan extends BaseAudioHandler with SeekHandler {
   Future<void> Function()? surPrecedent;
   Future<void> Function(Duration ou)? surDeplacement;
   Future<void> Function()? surArret;
+  Future<void> Function()? surAleatoire;
+  Future<void> Function()? surRepetition;
 
   @override
   Future<void> play() async => surLecture?.call();
@@ -46,6 +49,17 @@ class ServiceArrierePlan extends BaseAudioHandler with SeekHandler {
     retirer();
   }
 
+  /// Le systeme envoie l'etat qu'il veut ; la file n'a que deux etats, donc
+  /// on bascule et on republie le vrai. Reproduire ici la machine a etats du
+  /// controleur serait la dupliquer, et les deux divergeraient.
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode mode) async =>
+      surAleatoire?.call();
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async =>
+      surRepetition?.call();
+
   /// Annonce au systeme ce qui passe. Sans titre, rien n'est publie.
   void publier({
     required Track titre,
@@ -55,6 +69,13 @@ class ServiceArrierePlan extends BaseAudioHandler with SeekHandler {
     /// n'est qu'une annonce, et elle est parfois plus courte que le morceau :
     /// la barre de la notification se remplissait alors avant la fin.
     Duration? duree,
+    /// Vrai entre la demande et le premier son. Sans lui, la notification
+    /// affichait « en lecture » pendant une resolution d'adresse qui peut
+    /// prendre une seconde en 4G : le bouton pause ne repondait pas, et rien
+    /// ne disait pourquoi.
+    bool chargement = false,
+    bool aleatoire = false,
+    Repetition repetition = Repetition.aucune,
   }) {
     final totale = duree ?? titre.duration;
     mediaItem.add(MediaItem(
@@ -73,11 +94,29 @@ class ServiceArrierePlan extends BaseAudioHandler with SeekHandler {
         if (enLecture) MediaControl.pause else MediaControl.play,
         MediaControl.skipToNext,
       ],
-      systemActions: titre.estRadio ? const {} : const {MediaAction.seek},
+      // Une radio ne se parcourt pas, et on ne boucle pas du direct : seule
+      // la file d'un catalogue accepte d'etre battue ou repetee.
+      systemActions: titre.estRadio
+          ? const {}
+          : const {
+              MediaAction.seek,
+              MediaAction.setShuffleMode,
+              MediaAction.setRepeatMode,
+            },
       androidCompactActionIndices: const [0, 1, 2],
-      processingState: AudioProcessingState.ready,
+      processingState: chargement
+          ? AudioProcessingState.loading
+          : AudioProcessingState.ready,
       playing: enLecture,
       updatePosition: position,
+      shuffleMode: aleatoire
+          ? AudioServiceShuffleMode.all
+          : AudioServiceShuffleMode.none,
+      repeatMode: switch (repetition) {
+        Repetition.aucune => AudioServiceRepeatMode.none,
+        Repetition.titre => AudioServiceRepeatMode.one,
+        Repetition.liste => AudioServiceRepeatMode.all,
+      },
     ));
   }
 

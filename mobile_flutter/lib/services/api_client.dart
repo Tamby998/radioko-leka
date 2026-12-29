@@ -45,16 +45,6 @@ class RadiokoLekaApi {
     return SyncedLyrics.fromJson(raw as Map<String, dynamic>);
   }
 
-  /// Demande au serveur le feu vert avant d'ecrire un fichier local.
-  /// Repond 403 pour le catalogue mondial : c'est attendu, pas une panne.
-  Future<String> resolveDownloadUrl(Track track) async {
-    track.requireCapability(Capability.offline);
-    final uri = Uri.parse('$baseUrl/v1/download/${Uri.encodeComponent(track.uri)}');
-    final body = await _getJson(uri);
-    return body['streamUrl'] as String;
-  }
-
-
   /// Radios en direct d'un pays. Deux digits ISO, « MG » par defaut cote
   /// Worker — c'est la selection malgache verifiee qui repond alors.
   Future<List<Track>> radios({String? pays, int limit = 60}) async {

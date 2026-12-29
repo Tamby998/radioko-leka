@@ -1,6 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:radiokoleka/models/track.dart';
+import 'package:radiokoleka/player/playback_controller.dart' show Repetition;
 import 'package:radiokoleka/player/service_arriere_plan.dart';
 
 Track _titre({
@@ -140,6 +141,77 @@ void main() {
 
       expect(appels,
           ['lecture', 'pause', 'suivant', 'precedent', 'aller 42']);
+    });
+
+    test('l aleatoire et la repetition sont relayes aussi', () async {
+      final service = ServiceArrierePlan();
+      final appels = <String>[];
+      service.surAleatoire = () async => appels.add('aleatoire');
+      service.surRepetition = () async => appels.add('repetition');
+
+      // Le mode envoye par le systeme est ignore : la file n'a que ses
+      // propres etats, et c'est le controleur qui les tient.
+      await service.setShuffleMode(AudioServiceShuffleMode.all);
+      await service.setRepeatMode(AudioServiceRepeatMode.one);
+
+      expect(appels, ['aleatoire', 'repetition']);
+    });
+
+    test('l etat de la file est publie au systeme', () {
+      final service = ServiceArrierePlan();
+      service.publier(
+        titre: _titre(
+          lecteurVisible: false,
+          capacites: {Capability.stream, Capability.audioOnly},
+        ),
+        enLecture: true,
+        position: Duration.zero,
+        aleatoire: true,
+        repetition: Repetition.titre,
+      );
+
+      final etat = service.playbackState.value;
+      expect(etat.shuffleMode, AudioServiceShuffleMode.all);
+      expect(etat.repeatMode, AudioServiceRepeatMode.one);
+      expect(etat.systemActions, contains(MediaAction.setShuffleMode));
+      expect(etat.systemActions, contains(MediaAction.setRepeatMode));
+    });
+
+    test('une radio ne propose ni battage ni boucle', () {
+      final service = ServiceArrierePlan();
+      service.publier(
+        titre: _titre(
+          lecteurVisible: false,
+          capacites: {Capability.stream, Capability.audioOnly},
+          source: 'radio',
+        ),
+        enLecture: true,
+        position: Duration.zero,
+      );
+
+      // On ne boucle pas du direct, et on ne le parcourt pas.
+      expect(service.playbackState.value.systemActions, isEmpty);
+    });
+
+    test('le chargement se voit dans la notification', () {
+      final service = ServiceArrierePlan();
+      final titre = _titre(
+        lecteurVisible: false,
+        capacites: {Capability.stream, Capability.audioOnly},
+      );
+
+      service.publier(
+        titre: titre,
+        enLecture: false,
+        position: Duration.zero,
+        chargement: true,
+      );
+      expect(service.playbackState.value.processingState,
+          AudioProcessingState.loading);
+
+      service.publier(titre: titre, enLecture: true, position: Duration.zero);
+      expect(service.playbackState.value.processingState,
+          AudioProcessingState.ready);
     });
   });
 }

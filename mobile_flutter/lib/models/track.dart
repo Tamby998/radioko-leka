@@ -10,6 +10,12 @@ enum Capability {
   stream,
   audioOnly,
   background,
+
+  /// Annoncee par le Worker, et volontairement sans effet ici.
+  ///
+  /// Le telephone ne telecharge rien : on diffuse, comme Spotify. La valeur
+  /// reste dans l'enumeration parce qu'elle arrive dans le JSON et doit se
+  /// decoder — la retirer ferait tomber chaque titre qui la porte.
   offline;
 
   static Capability? fromName(String raw) {

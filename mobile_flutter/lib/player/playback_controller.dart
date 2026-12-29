@@ -59,6 +59,10 @@ class PlaybackController extends ChangeNotifier {
       await _demonter();
       notifyListeners();
     };
+    // Depuis l'ecran verrouille, battre la file ou boucler un titre : les
+    // deux existaient dans l'app et nulle part ailleurs.
+    s.surAleatoire = () async => basculerAleatoire();
+    s.surRepetition = () async => cyclerRepetition();
     addListener(_annoncerAuSysteme);
   }
 
@@ -127,6 +131,35 @@ class PlaybackController extends ChangeNotifier {
 
   bool get aleatoire => _aleatoire;
   Repetition get repetition => _repetition;
+
+  /// Volume et vitesse voulus, tenus ici parce qu'un nouveau titre arrive
+  /// avec les valeurs d'usine : sans les reposer a chaque lecture, le reglage
+  /// ne durerait qu'un morceau.
+  double _volume = 1.0;
+  double _vitesse = 1.0;
+
+  double get volume => _volume;
+  double get vitesse => _vitesse;
+
+  /// Le volume s'applique aux deux moteurs.
+  Future<void> poserVolume(double v) async {
+    _volume = v.clamp(0.0, 1.0);
+    await _audio.setVolume(_volume);
+    await _web?.volume((_volume * 100).round());
+    notifyListeners();
+  }
+
+  /// La vitesse ne s'applique qu'a l'audio.
+  ///
+  /// Le lecteur officiel est une page servie par le Worker : lui donner une
+  /// vitesse demanderait d'ajouter une fonction a cette page et de la
+  /// redeployer. L'ecran de reglages le dit, plutot que de laisser croire a
+  /// un reglage sans effet sur les clips.
+  Future<void> poserVitesse(double v) async {
+    _vitesse = v.clamp(0.5, 2.0);
+    await _audio.setSpeed(_vitesse);
+    notifyListeners();
+  }
   bool get videoVisible => _videoVisible;
   bool get aUneVideo => _engine == PlaybackEngine.youtubeOfficial;
 
@@ -225,13 +258,29 @@ class PlaybackController extends ChangeNotifier {
     return seek(Duration.zero);
   }
 
+  /// Vrai entre la demande et le premier son.
+  ///
+  /// Resoudre l'adresse d'un clip prend 0,85 s en fibre et bien plus en 4G.
+  /// Pendant ce temps la notification annoncait « en lecture » : le bouton
+  /// pause ne repondait pas, et rien ne disait pourquoi.
+  bool _chargement = false;
+  bool get chargement => _chargement;
+
   Future<void> _jouer(Track titre) async {
     await _demonter();
 
-    if (titre.can(Capability.audioOnly) || fluxAudioYoutube) {
-      await _jouerAudio(titre);
-    } else {
-      _jouerYoutube(titre);
+    _chargement = true;
+    notifyListeners();
+    try {
+      if (titre.can(Capability.audioOnly) || fluxAudioYoutube) {
+        await _jouerAudio(titre);
+      } else {
+        _jouerYoutube(titre);
+      }
+    } finally {
+      // Dans le `finally` : un refus doit lever le voile aussi, sinon la
+      // notification reste a « chargement » pour toujours.
+      _chargement = false;
     }
     notifyListeners();
   }
@@ -274,6 +323,11 @@ class PlaybackController extends ChangeNotifier {
     _dureeAnnoncee = flux.duree;
     _dureeReelle = flux.duree ?? _audio.duration;
     _finAtteinte = false;
+
+    // Le reglage vaut pour tous les titres, pas seulement celui pendant
+    // lequel on a bouge le curseur.
+    await _audio.setVolume(_volume);
+    await _audio.setSpeed(_vitesse);
 
     _suiviPosition = _audio.positionStream.listen((p) {
       _position = p;
@@ -345,6 +399,8 @@ class PlaybackController extends ChangeNotifier {
       },
     );
     _web!.jouer(titre.externalId);
+    // Comme pour l'audio : le volume voulu vaut aussi pour les clips.
+    unawaited(_web!.volume((_volume * 100).round()));
 
     // La position se demande au lecteur, elle ne se compte pas ici : une
     // horloge locale continue d avancer quand le lecteur est bloque.
@@ -412,6 +468,9 @@ class PlaybackController extends ChangeNotifier {
       enLecture: enLecture,
       position: _position,
       duree: _dureeReelle,
+      chargement: _chargement,
+      aleatoire: _aleatoire,
+      repetition: _repetition,
     );
   }
 
