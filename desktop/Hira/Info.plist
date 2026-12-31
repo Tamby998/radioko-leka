@@ -7,7 +7,12 @@
   <key>CFBundleExecutable</key><string>RadiokoLeka</string>
   <key>CFBundleIconFile</key><string>RadiokoLeka</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <!-- Doit suivre VERSION dans le Makefile : c est ce numero que le Finder
+       affiche, et celui que porte le nom du dmg. -->
+  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <!-- macOS se plaint de son absence au lancement, et la compare entre deux
+       copies pour savoir laquelle est la plus recente. -->
+  <key>CFBundleVersion</key><string>0.2.0</string>
   <!-- Doit suivre MIN dans le Makefile : compiler pour 13 ne sert a rien si
        cette cle dit 14, macOS refusant alors d ouvrir l app. -->
   <key>LSMinimumSystemVersion</key><string>13.0</string>

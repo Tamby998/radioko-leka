@@ -16,7 +16,8 @@ RES     = $(BUNDLE)/Contents/Resources
 MIN     = 13.0
 CADRES  = -framework WebKit -framework Network -framework AppKit -framework AVFoundation -framework MediaPlayer
 
-VERSION = 0.1.0
+# Doit suivre CFBundleShortVersionString et CFBundleVersion dans Info.plist.
+VERSION = 0.2.0
 
 .PHONY: tout lancer universel banc tests dmg propre
 

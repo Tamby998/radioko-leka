@@ -28,8 +28,12 @@ CE QU'IL FAUT
 -------------
 
   - macOS 13 (Ventura) ou plus recent ;
-  - une connexion : le catalogue, les paroles et les radios viennent du
-    reseau. Rien n'est telecharge sur ton disque.
+  - une connexion pour ecouter : la musique, les paroles et les radios
+    viennent du reseau, rien n'est telecharge.
+
+Sans reseau, l'app s'ouvre quand meme et montre le catalogue de la derniere
+fois, avec les pochettes. Elle le dit en petit sous « Rayons ». Mais elle ne
+peut rien jouer : seule ta bibliotheque locale, ci-dessous, joue hors ligne.
 
 
 PREMIER PAS
@@ -43,6 +47,26 @@ malgache. Si tu preferes qu'elle s'ouvre en silence : Commande-virgule, puis
   - le bouton « Paroles » en bas quand le titre en a ;
   - clique la pochette, en bas a gauche, pour la voir en grand ;
   - Commande-virgule ouvre les reglages : theme, couleurs, volume, vitesse.
+
+
+TA MUSIQUE A TOI
+----------------
+
+Commande-virgule, puis « Ma bibliotheque », et choisis un dossier. Il devient
+un rayon de plus dans la colonne de gauche, a cote des genres.
+
+L'app lit les fichiers la ou ils sont — elle ne les copie pas, ne les deplace
+pas, ne les renomme pas. Elle suit le dossier : ajoute un album pendant que
+l'app tourne, il apparait.
+
+Elle reconnait mp3, m4a, m4b, aac, wav, aif, aiff, caf, flac et alac. Pas
+.ogg ni .opus : macOS ne les decode pas, et les accepter ne donnerait que des
+titres muets.
+
+Elle sort la pochette glissee dans le fichier quand il y en a une, et s'arrete
+a 5 000 titres pour ne pas fouiller un disque entier.
+
+C'est le seul rayon qui joue sans reseau.
 
 
 CE QUI NE MARCHERA PAS, ET POURQUOI
