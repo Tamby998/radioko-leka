@@ -19,7 +19,11 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.0" apply false
+    // 9.1.1 et pas 9.1.0 : Flutter refuse de s appliquer en dessous
+    // (« lower than Flutter's minimum supported version »). Le plancher, pas
+    // la derniere version : un saut de mineure changerait le DSL, et
+    // gradle.properties tient encore newDsl et builtInKotlin a false.
+    id("com.android.application") version "9.1.1" apply false
     id("org.jetbrains.kotlin.android") version "2.4.0" apply false
 }
 

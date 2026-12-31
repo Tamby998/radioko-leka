@@ -44,5 +44,11 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Gradle depose le sien ici, et `/build/` plus haut ne l attrape pas : ce
+# n est pas le meme dossier. Sans cette ligne le premier `flutter build apk`
+# propose des centaines de fichiers a commiter.
+/android/build/
+/android/.gradle/
+
 # Widget Preview related
 .widget_preview/
